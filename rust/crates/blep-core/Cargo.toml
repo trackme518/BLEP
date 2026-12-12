@@ -1,0 +1,16 @@
+[package]
+name = "blep-core"
+description = "Portable central-role Bluetooth Low Energy engine used by BLEP"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+btleplug.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+futures.workspace = true
+uuid.workspace = true
+once_cell.workspace = true

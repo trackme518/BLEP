@@ -1,0 +1,16 @@
+[package]
+name = "blep-cli"
+description = "Command-line demo for the BLEP Rust core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "blep"
+path = "src/main.rs"
+
+[dependencies]
+blep-core.workspace = true
+tokio.workspace = true
