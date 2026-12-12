@@ -1,5 +1,7 @@
 # BLEP
 
+[![Build](https://github.com/trackme518/BLEP/actions/workflows/build.yml/badge.svg)](https://github.com/trackme518/BLEP/actions/workflows/build.yml)
+
 Bluetooth Low Energy for [Processing](https://processing.org), powered by a Rust core.
 
 BLEP lets a sketch scan for BLE devices, connect to them, browse their GATT
