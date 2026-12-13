@@ -24,7 +24,7 @@ pub(crate) fn next_id() -> u64 {
 pub struct Peripheral {
     id: u64,
     adapter_id: u64,
-    inner: btleplug::platform::Peripheral,
+    inner: Mutex<btleplug::platform::Peripheral>,
     sink: EventSink,
     connected: AtomicBool,
     subscriptions: Mutex<HashSet<String>>,
@@ -41,13 +41,24 @@ impl Peripheral {
         Arc::new(Self {
             id: next_id(),
             adapter_id,
-            inner,
+            inner: Mutex::new(inner),
             sink,
             connected: AtomicBool::new(false),
             subscriptions: Mutex::new(HashSet::new()),
             notify_task: Mutex::new(None),
             notify_running: Arc::new(AtomicBool::new(false)),
         })
+    }
+
+    // Keep the BLEP/JNI handle stable, but follow the platform's current peripheral.
+    // CoreBluetooth rediscovery creates a new notification channel for the same UUID.
+    pub(crate) fn refresh_inner(&self, peripheral: btleplug::platform::Peripheral) {
+        *self.inner.lock().unwrap() = peripheral;
+    }
+
+    // Clone the platform handle so no lock is held across an await.
+    fn inner(&self) -> btleplug::platform::Peripheral {
+        self.inner.lock().unwrap().clone()
     }
 
     pub fn id(&self) -> u64 {
@@ -61,9 +72,9 @@ impl Peripheral {
     /// Human-facing address. CoreBluetooth never reveals real addresses, so
     /// macOS reports all zeros: fall back to the platform id there.
     pub fn address(&self) -> String {
-        let address = self.inner.address().to_string();
+        let address = self.inner().address().to_string();
         if address.is_empty() || address.replace(':', "").chars().all(|c| c == '0') {
-            self.inner.id().to_string()
+            self.inner().id().to_string()
         } else {
             address
         }
@@ -73,7 +84,7 @@ impl Peripheral {
     /// string on Windows/Linux). Always unique per device, unlike `address`
     /// which CoreBluetooth reports as all zeros.
     pub fn key(&self) -> String {
-        self.inner.id().to_string()
+        self.inner().id().to_string()
     }
 
     pub fn connected(&self) -> bool {
@@ -81,7 +92,7 @@ impl Peripheral {
     }
 
     pub fn mtu(&self) -> u16 {
-        self.inner.mtu()
+        self.inner().mtu()
     }
 
     pub(crate) fn set_connected(&self, connected: bool) {
@@ -89,7 +100,7 @@ impl Peripheral {
     }
 
     async fn properties(&self) -> Result<btleplug::api::PeripheralProperties> {
-        self.inner
+        self.inner()
             .properties()
             .await
             .map_err(BleError::from)?
@@ -106,7 +117,7 @@ impl Peripheral {
 
     pub async fn rssi(&self) -> Result<i16> {
         if self.connected() {
-            if let Ok(rssi) = self.inner.read_rssi().await {
+            if let Ok(rssi) = self.inner().read_rssi().await {
                 return Ok(rssi);
             }
         }
@@ -130,16 +141,19 @@ impl Peripheral {
 
     pub async fn connect(&self, timeout: Option<Duration>) -> Result<()> {
         let timeout = timeout.unwrap_or(Duration::from_secs(15));
-        self.inner
+        let inner = self.inner();
+        inner
             .connect_with_timeout(timeout)
             .await
             .map_err(BleError::from)?;
         self.connected.store(true, Ordering::SeqCst);
-        if let Err(error) = self.inner.discover_services_with_timeout(timeout).await {
+        if let Err(error) = inner.discover_services_with_timeout(timeout).await {
             self.connected.store(false, Ordering::SeqCst);
-            let _ = self.inner.disconnect().await;
+            let _ = inner.disconnect().await;
             return Err(error.into());
         }
+        // A remote disconnect may leave a task listening on the previous channel.
+        self.stop_notification_task();
         self.start_notification_task().await?;
         let _ = (self.sink)(Event::DeviceConnected { device: self.id });
         Ok(())
@@ -147,23 +161,23 @@ impl Peripheral {
 
     pub async fn disconnect(&self) -> Result<()> {
         self.stop_notification_task();
-        self.inner.disconnect().await?;
+        self.inner().disconnect().await?;
         self.connected.store(false, Ordering::SeqCst);
         let _ = (self.sink)(Event::DeviceDisconnected { device: self.id });
         Ok(())
     }
 
     pub async fn is_connected(&self) -> bool {
-        self.inner.is_connected().await.unwrap_or(false)
+        self.inner().is_connected().await.unwrap_or(false)
     }
 
     pub async fn discover_services(&self) -> Result<()> {
-        self.inner.discover_services().await?;
+        self.inner().discover_services().await?;
         Ok(())
     }
 
     pub fn services(&self) -> Vec<ServiceInfo> {
-        self.inner
+        self.inner()
             .services()
             .iter()
             .map(|service| ServiceInfo {
@@ -179,7 +193,7 @@ impl Peripheral {
     }
 
     pub fn characteristics(&self) -> Vec<CharacteristicInfo> {
-        self.inner
+        self.inner()
             .characteristics()
             .iter()
             .map(characteristic_info)
@@ -193,7 +207,7 @@ impl Peripheral {
     ) -> Result<Characteristic> {
         let service_uuid = parse_uuid(service_uuid)?;
         let characteristic_uuid = parse_uuid(characteristic_uuid)?;
-        self.inner
+        self.inner()
             .characteristics()
             .into_iter()
             .find(|c| c.uuid == characteristic_uuid && c.service_uuid == service_uuid)
@@ -207,7 +221,7 @@ impl Peripheral {
     pub async fn read(&self, service_uuid: &str, characteristic_uuid: &str) -> Result<Vec<u8>> {
         self.require_connected()?;
         let characteristic = self.find_characteristic(service_uuid, characteristic_uuid)?;
-        self.inner.read(&characteristic).await.map_err(Into::into)
+        self.inner().read(&characteristic).await.map_err(Into::into)
     }
 
     pub async fn write(
@@ -238,7 +252,7 @@ impl Peripheral {
         } else {
             WriteType::WithoutResponse
         };
-        self.inner
+        self.inner()
             .write(&characteristic, data, write_type)
             .await
             .map_err(Into::into)
@@ -255,7 +269,7 @@ impl Peripheral {
             ));
         }
         self.start_notification_task().await?;
-        self.inner.subscribe(&characteristic).await?;
+        self.inner().subscribe(&characteristic).await?;
         self.subscriptions
             .lock()
             .unwrap()
@@ -265,7 +279,7 @@ impl Peripheral {
 
     pub async fn unsubscribe(&self, service_uuid: &str, characteristic_uuid: &str) -> Result<()> {
         let characteristic = self.find_characteristic(service_uuid, characteristic_uuid)?;
-        let _ = self.inner.unsubscribe(&characteristic).await;
+        let _ = self.inner().unsubscribe(&characteristic).await;
         self.subscriptions
             .lock()
             .unwrap()
@@ -281,7 +295,7 @@ impl Peripheral {
     ) -> Result<Vec<u8>> {
         self.require_connected()?;
         let descriptor = self.find_descriptor(service_uuid, characteristic_uuid, descriptor_uuid)?;
-        self.inner.read_descriptor(&descriptor).await.map_err(Into::into)
+        self.inner().read_descriptor(&descriptor).await.map_err(Into::into)
     }
 
     pub async fn write_descriptor(
@@ -293,7 +307,7 @@ impl Peripheral {
     ) -> Result<()> {
         self.require_connected()?;
         let descriptor = self.find_descriptor(service_uuid, characteristic_uuid, descriptor_uuid)?;
-        self.inner
+        self.inner()
             .write_descriptor(&descriptor, data)
             .await
             .map_err(Into::into)
@@ -328,7 +342,7 @@ impl Peripheral {
         if self.notify_task.lock().unwrap().is_some() {
             return Ok(());
         }
-        let mut stream = self.inner.notifications().await?;
+        let mut stream = self.inner().notifications().await?;
         let sink = self.sink.clone();
         let device = self.id;
         let running = self.notify_running.clone();

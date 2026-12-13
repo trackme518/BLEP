@@ -284,7 +284,10 @@ impl Shared {
         let (wrapper, is_new) = {
             let mut map = self.peripherals.lock().unwrap();
             match map.get(&address) {
-                Some(existing) => (existing.clone(), false),
+                Some(existing) => {
+                    existing.refresh_inner(peripheral);
+                    (existing.clone(), false)
+                }
                 None => {
                     let created = Peripheral::new(self.id, peripheral, self.sink.clone());
                     map.insert(address.clone(), created.clone());
