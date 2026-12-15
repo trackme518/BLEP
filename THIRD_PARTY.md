@@ -14,7 +14,7 @@ btleplug is statically linked into the BLEP native library
 (`libblep.dylib` / `libblep.so` / `blep.dll`), so every binary build of BLEP
 contains btleplug code. Its BSD 3-Clause notice is reproduced in
 [third_party/btleplug-LICENSE.md](third_party/btleplug-LICENSE.md) and is also
-embedded in `blep.jar` under `blep/`.
+embedded in `BLEP.jar` under `blep/`.
 
 Portions of btleplug were forked from other projects and carry their own
 notices, included in the same file:

@@ -21,7 +21,7 @@ The repository root *is* the Processing library, following the
 
 ```
 library.properties          library metadata shown in the PDE
-library/blep.jar            compiled Java API
+library/BLEP.jar            compiled Java API
 library/<platform>/         native core (libblep.dylib / .so / blep.dll)
 examples/                   example sketches (Scan, ConnectRead, Notify)
 reference/                  API reference generated with Javadoc
@@ -157,7 +157,7 @@ install the D-Bus headers (`libdbus-1-dev` and `pkg-config`).
 
 The script runs `scripts/build-native.sh` (release cdylib copied to
 `library/<platform>/`) and then `scripts/package.sh` (compiles
-`src/blep/*.java` with `--release 17`, writes `library/blep.jar`, regenerates
+`src/blep/*.java` with `--release 17`, writes `library/BLEP.jar`, regenerates
 `reference/`). Run them individually to build only one part.
 
 ### Continuous integration
@@ -202,4 +202,4 @@ The native library statically links [btleplug](https://github.com/deviceplug/btl
 is compatible with MIT; the notice and full license text ship with the library in
 [THIRD_PARTY.md](THIRD_PARTY.md) and
 [third_party/btleplug-LICENSE.md](third_party/btleplug-LICENSE.md), and are also
-embedded in `blep.jar` under `blep/`.
+embedded in `BLEP.jar` under `blep/`.

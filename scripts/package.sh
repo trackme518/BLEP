@@ -19,7 +19,7 @@ cp "$ROOT/third_party/btleplug-LICENSE.md" "$CLASSES/blep/btleplug-LICENSE.md"
 
 echo "==> jar"
 mkdir -p "$ROOT/library"
-jar cf "$ROOT/library/blep.jar" -C "$CLASSES" .
+jar cf "$ROOT/library/BLEP.jar" -C "$CLASSES" .
 
 echo "==> reference (javadoc)"
 rm -rf "$ROOT/reference"
