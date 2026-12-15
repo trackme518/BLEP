@@ -14,7 +14,11 @@ void setup() {
   Ble.start();
   adapter = Ble.adapter();
   adapter.startScan();
-  device = adapter.findByName(NAME, 10000);
+  try {
+    device = adapter.findByName(NAME, 10000);
+  } catch (BlepException error) {
+    device = null;
+  }
   adapter.stopScan();
   if (device == null) {
     println("no device starting with " + NAME);

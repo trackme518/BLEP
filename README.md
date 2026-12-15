@@ -12,7 +12,7 @@ peripheral.
 - Package: `blep`
 - Library folder: `BLEP`
 - Platforms: macOS (CoreBluetooth), Windows (WinRT), Linux (BlueZ)
-- Tested with Processing 4.5.8 on macOS 26 (Apple Silicon)
+- Tested with Processing 4.5.8 on macOS 26 (Apple Silicon) and Processing 4.5.7 on Windows 11
 
 ## Repository layout
 
@@ -101,7 +101,12 @@ void setup() {
 
 void draw() {
   if (sensor == null) {
-    BleDevice found = adapter.findByName("ESP", 2000);
+    BleDevice found;
+    try {
+      found = adapter.findByName("ESP", 2000);
+    } catch (BlepException error) {
+      found = null;
+    }
     if (found != null) {
       sensor = found;
       sensor.connect();
